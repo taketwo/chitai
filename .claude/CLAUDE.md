@@ -173,7 +173,7 @@ This project uses a **PR-based workflow** with branch protection:
 1. **Never commit directly to main** - main branch is protected on GitHub
 2. **Create feature branches** - use descriptive names: `feat/syllabification`, `fix/websocket-disconnect`
 3. **Open PR when ready** - CI must pass (format, lint, type check, tests, docker build)
-4. **Merge triggers deploy** - successful merge to main automatically deploys via GitHub Actions + Watchtower
+4. **Merge triggers deploy** - successful merge to main automatically builds and pushes a new image via GitHub Actions
 
 **Typical workflow:**
 ```bash

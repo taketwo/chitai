@@ -34,16 +34,16 @@ docker compose -f docker/compose.yaml --profile prod up -d
 This will:
 - Pull the latest image from GitHub Container Registry
 - Start the application on port 8000
-- Start Watchtower to monitor for updates
 - Configure automatic restart on server reboot
 
 ### Automatic updates
 
-The deployment automatically stays up-to-date:
-- Push to `main` branch triggers CI
-- On successful tests, new Docker image is pushed to GitHub Container Registry
-- Watchtower checks for updates every 5 minutes
-- When a new image is found, Watchtower automatically pulls and restarts the application
+New images are pushed to GitHub Container Registry on every merge to `main`. To keep the deployment up-to-date automatically, use [Watchtower](https://containrrr.dev/watchtower/) or a similar tool. Without it, pull and restart manually when you want to update:
+
+```bash
+docker compose -f docker/compose.yaml --profile prod pull
+docker compose -f docker/compose.yaml --profile prod up -d
+```
 
 ### Stopping deployment
 

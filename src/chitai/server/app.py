@@ -43,9 +43,9 @@ class AppStateContext:
 
     """
 
+    grace_timer: GraceTimer
     session: SessionState = field(default_factory=SessionState)
     clients: set[WebSocket] = field(default_factory=set)
-    grace_timer: GraceTimer = field(default=None)  # type: ignore[assignment]
 
 
 async def _on_grace_timer_expire(ended_at: datetime) -> None:

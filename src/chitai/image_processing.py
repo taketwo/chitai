@@ -49,13 +49,43 @@ def _resize_image(image: Image.Image, max_dimension: int) -> Image.Image:
     return image.resize((new_width, new_height), Image.Resampling.LANCZOS)
 
 
-def _convert_to_webp(image: Image.Image, quality: int) -> bytes:
-    """Convert image to WebP format."""
+def _normalize_mode(image: Image.Image) -> tuple[Image.Image, bool]:
+    """Normalise to a WebP-compatible mode, returning (image, palette_transparency).
+
+    WebP doesn't support all modes. Convert to RGBA when the source has transparency
+    and to RGB otherwise. Transparency covers alpha-channel modes (RGBA, LA, PA) and
+    images whose transparency lives in a `transparency` chunk rather than an alpha
+    channel (palette PNGs, or RGB PNGs with a colour-key tRNS) — a plain RGB conversion
+    of the latter would flatten it onto the palette's background colour.
+
+    This must run before any resize: the transparent pixels of a colour-keyed image
+    still carry the key colour (e.g. green), and resizing in RGBA weights them by their
+    zero alpha so the colour is dropped. Resizing first, while still colour-keyed,
+    bleeds that colour into the anti-aliased edge and produces a halo.
+    """
+    if image.mode in ("RGBA", "LA", "PA"):
+        return (image if image.mode == "RGBA" else image.convert("RGBA"), False)
+    if "transparency" in image.info:
+        return image.convert("RGBA"), True
+    return (image if image.mode == "RGB" else image.convert("RGB")), False
+
+
+def _convert_to_webp(
+    image: Image.Image, quality: int, *, palette_transparency: bool
+) -> bytes:
+    """Convert an already mode-normalised image to WebP.
+
+    Colour-keyed/palette transparency leaves a stale colour in the now-transparent
+    pixels (e.g. a green background). Lossy WebP keeps that hidden colour, which
+    browsers bleed into the visible edge as a halo when scaling. Encode just these
+    losslessly; genuine alpha images never had this colour and stay lossy to avoid the
+    ~5x size cost.
+    """
     output = BytesIO()
-    # Convert to RGB if necessary (WebP doesn't support all modes)
-    if image.mode not in ("RGB", "RGBA"):
-        image = image.convert("RGB")
-    image.save(output, format="WEBP", quality=quality)
+    if palette_transparency:
+        image.save(output, format="WEBP", lossless=True)
+    else:
+        image.save(output, format="WEBP", quality=quality)
     return output.getvalue()
 
 
@@ -121,9 +151,14 @@ def process_image(
         msg = "Image file too large to process"
         raise InvalidImageError(msg) from e
 
-    # Resize and convert
-    resized = _resize_image(image, max_dimension)
+    # Normalise mode before resizing: colour-keyed transparency must be moved into a
+    # real alpha channel first, otherwise the resampler bleeds the key colour into the
+    # edge (a halo). Then resize and encode.
+    normalized, palette_transparency = _normalize_mode(image)
+    resized = _resize_image(normalized, max_dimension)
     width, height = resized.size
-    webp_data = _convert_to_webp(resized, quality)
+    webp_data = _convert_to_webp(
+        resized, quality, palette_transparency=palette_transparency
+    )
 
     return ProcessedImage(data=webp_data, width=width, height=height)

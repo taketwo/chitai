@@ -429,30 +429,28 @@ class TestItemsAutocompleteEndpoint:
             assert data["suggestions"][0]["text"] == "черныйхлеб"
 
     @pytest.mark.asyncio
-    async def test_autocomplete_case_sensitive(self, db_session: Session):
-        """Test autocomplete is case-sensitive."""
+    async def test_autocomplete_case_insensitive(self, db_session: Session):
+        """Test autocomplete folds case, including Cyrillic."""
         create_item(db_session, "Тест")
         create_item(db_session, "тест")
 
         async with http_client() as client:
-            # Lowercase query should only match lowercase item
+            # Lowercase query matches both casings
             response = await client.get(
                 "/api/items/autocomplete", params={"text": "тес", "language": "ru"}
             )
             assert response.status_code == 200
             data = response.json()
-            assert len(data["suggestions"]) == 1
-            assert data["suggestions"][0]["text"] == "тест"
+            assert {s["text"] for s in data["suggestions"]} == {"Тест", "тест"}
 
-            # Uppercase query should only match uppercase item
+            # Uppercase query matches both casings
             response = await client.get(
                 "/api/items/autocomplete",
                 params={"text": "Тес", "language": "ru"},  # noqa: RUF001
             )
             assert response.status_code == 200
             data = response.json()
-            assert len(data["suggestions"]) == 1
-            assert data["suggestions"][0]["text"] == "Тест"
+            assert {s["text"] for s in data["suggestions"]} == {"Тест", "тест"}
 
     @pytest.mark.asyncio
     async def test_autocomplete_no_matches(self, db_session: Session):
@@ -909,31 +907,29 @@ class TestItemsSearchEndpoint:
             assert result["has_illustrations"] is True
 
     @pytest.mark.asyncio
-    async def test_search_case_sensitive(self, db_session: Session):
-        """Test search is case-sensitive."""
+    async def test_search_case_insensitive(self, db_session: Session):
+        """Test search folds case, including Cyrillic."""
         create_item(db_session, "Тест")
         create_item(db_session, "тест")
 
         async with http_client() as client:
-            # Lowercase query
+            # Lowercase query matches both casings
             response = await client.get(
                 "/api/items/search",
                 params={"language": "ru", "q": "тес"},
             )
             assert response.status_code == 200
             data = response.json()
-            assert len(data["items"]) == 1
-            assert data["items"][0]["text"] == "тест"
+            assert {item["text"] for item in data["items"]} == {"Тест", "тест"}
 
-            # Uppercase query
+            # Uppercase query matches both casings
             response = await client.get(
                 "/api/items/search",
                 params={"language": "ru", "q": "Тес"},  # noqa: RUF001
             )
             assert response.status_code == 200
             data = response.json()
-            assert len(data["items"]) == 1
-            assert data["items"][0]["text"] == "Тест"
+            assert {item["text"] for item in data["items"]} == {"Тест", "тест"}
 
     @pytest.mark.asyncio
     async def test_search_response_fields(self, db_session: Session):

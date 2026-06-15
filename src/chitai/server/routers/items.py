@@ -161,10 +161,12 @@ async def autocomplete_items(
         List of matching items (id and text only)
 
     """
-    # Simple prefix match query - no joins needed for fast autocomplete
+    # Simple prefix match query - no joins needed for fast autocomplete.
+    # Case-insensitive: casefold both sides (registered SQL function) so Cyrillic
+    # folds, which SQLite's built-in LIKE/lower() do not.
     query = (
         select(Item.id, Item.text)
-        .where(Item.text.like(f"{text}%"))
+        .where(func.casefold(Item.text).like(f"{text.casefold()}%"))
         .where(Item.language == language)
         .order_by(Item.text)
         .limit(limit)
@@ -238,7 +240,9 @@ async def search_items(  # noqa: PLR0913
     )
 
     if q is not None:
-        query = query.where(Item.text.like(f"%{q}%"))
+        # Case-insensitive substring match. SQLite's LIKE only folds ASCII, so casefold
+        # both sides (registered SQL function) to also fold Cyrillic and non-ASCII text.
+        query = query.where(func.casefold(Item.text).like(f"%{q.casefold()}%"))
 
     if exclude_session is not None:
         exclude_sq = (

@@ -31,6 +31,34 @@ def create_test_image(width: int, height: int, image_format: str = "PNG") -> byt
     return output.getvalue()
 
 
+def create_palette_png_with_transparency(width: int, height: int) -> bytes:
+    """Create a palette-mode PNG whose transparency lives in a tRNS chunk.
+
+    Such images report mode ``P`` (or ``RGB`` once loaded) with a ``transparency``
+    entry in ``info`` rather than an alpha channel. Index 0 is green so that a
+    naive RGB conversion would flatten the transparent region to green instead of
+    preserving it.
+    """
+    image = Image.new("P", (width, height), color=0)
+    # Palette: index 0 = green (the would-be background), index 1 = red.
+    image.putpalette([0, 255, 0, 255, 0, 0])
+    # Fill the right half with the opaque red index.
+    for x in range(width // 2, width):
+        for y in range(height):
+            image.putpixel((x, y), 1)
+    output = BytesIO()
+    image.save(output, format="PNG", transparency=0)
+    return output.getvalue()
+
+
+def rgba_pixel(image: Image.Image, x: int, y: int) -> tuple[int, int, int, int]:
+    """Return the (R, G, B, A) tuple at (x, y), asserting the image is RGBA."""
+    pixel = image.getpixel((x, y))
+    assert isinstance(pixel, tuple)
+    r, g, b, a = pixel
+    return r, g, b, a
+
+
 class TestProcessImage:
     """Tests for process_image function."""
 
@@ -121,6 +149,55 @@ class TestProcessImage:
         # Output should always be WebP
         image = Image.open(BytesIO(result.data))
         assert image.format == "WEBP"
+
+    def test_rgba_transparency_preserved(self):
+        """RGBA images should keep their alpha channel through processing."""
+        image = Image.new("RGBA", (100, 100), color=(255, 0, 0, 0))
+        output = BytesIO()
+        image.save(output, format="PNG")
+
+        result = process_image(output.getvalue(), MAX_DIMENSION, QUALITY)
+
+        out = Image.open(BytesIO(result.data))
+        assert out.mode == "RGBA"
+        assert rgba_pixel(out, 0, 0)[3] == 0  # fully transparent
+
+    def test_palette_transparency_preserved(self):
+        """Palette PNGs with a tRNS chunk must not flatten onto the palette colour.
+
+        Regression: such images report a non-alpha mode with transparency in
+        ``info``; a plain RGB conversion filled the transparent region with the
+        palette's background colour (green) instead of preserving transparency.
+        """
+        image_data = create_palette_png_with_transparency(100, 100)
+
+        result = process_image(image_data, MAX_DIMENSION, QUALITY)
+
+        out = Image.open(BytesIO(result.data)).convert("RGBA")
+        assert rgba_pixel(out, 0, 0)[3] == 0  # transparent half stays transparent
+        assert rgba_pixel(out, 75, 50)[3] == 255  # opaque half stays opaque
+
+    def test_palette_transparency_no_colour_halo(self):
+        """Transparent pixels of a tRNS image must not retain the palette colour.
+
+        Lossy WebP keeps stale RGB in fully-transparent pixels, which browsers
+        bleed into the visible edge as a green halo when scaling. The tRNS branch
+        encodes losslessly, which clears that hidden colour.
+        """
+        image_data = create_palette_png_with_transparency(100, 100)
+
+        result = process_image(image_data, MAX_DIMENSION, QUALITY)
+
+        out = Image.open(BytesIO(result.data)).convert("RGBA")
+        green_transparent = [
+            (x, y)
+            for x in range(out.width)
+            for y in range(out.height)
+            if (px := rgba_pixel(out, x, y))[3] == 0
+            and px[1] > px[0] + 40
+            and px[1] > px[2] + 40
+        ]
+        assert green_transparent == []
 
 
 class TestSaveImageFile:

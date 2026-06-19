@@ -29,6 +29,7 @@ class ChitaiWebSocket {
     this.ws = null;
     this.isPageUnloading = false;
     this.connectionTimeout = null;
+    this.connectWatchdog = null;
     this.reconnectTimeout = null;
     this.currentReconnectInterval = this.reconnectInterval;
 
@@ -55,59 +56,59 @@ class ChitaiWebSocket {
   _setupVisibilityChangeHandler() {
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
-        // Page became visible - if we're disconnected, reconnect immediately
-        if (
-          this.autoReconnect &&
-          (!this.ws || this.ws.readyState !== WebSocket.OPEN)
-        ) {
-          console.log(
-            "Page visible and disconnected - reconnecting immediately",
-          );
-          // Clear any pending reconnect timeout
-          if (this.reconnectTimeout) {
-            clearTimeout(this.reconnectTimeout);
-            this.reconnectTimeout = null;
-          }
-          // Reset backoff interval for immediate retry
+        // Page became visible (e.g. phone unlocked) - reconnect immediately.
+        // _connect() is a no-op if a usable socket already exists, so this is
+        // safe to call unconditionally.
+        if (this.autoReconnect) {
+          console.log("Page visible - reconnecting");
+          this._cancelReconnect();
+          // Reset backoff so the user gets an immediate retry on return.
           this.currentReconnectInterval = this.reconnectInterval;
           this._connect();
         }
       } else {
-        // Page hidden - close connection proactively. Background tabs get
-        // throttled by the browser, which kills pong responses and causes
-        // noisy keepalive timeouts on the server. Closing here lets us
-        // reconnect cleanly on visibility restore instead.
-        if (this.reconnectTimeout) {
-          clearTimeout(this.reconnectTimeout);
-          this.reconnectTimeout = null;
-        }
-        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-          console.log("Page hidden - closing connection");
-          this.ws.onclose = null;
-          this.ws.close();
-        }
+        // Page hidden - tear down proactively. Background tabs get throttled by
+        // the browser, which kills pong responses and causes noisy keepalive
+        // timeouts on the server. We reconnect cleanly on visibility restore.
+        // No reconnect is scheduled while hidden; the visible branch owns that.
+        console.log("Page hidden - closing connection");
+        this._cancelReconnect();
+        this._teardownSocket();
       }
     });
   }
 
   /**
    * Establish WebSocket connection.
+   *
+   * Idempotent: does nothing if a socket is already OPEN or CONNECTING, so
+   * racing callers (visibilitychange and a pending reconnect timeout) can never
+   * create duplicate connections or abort an in-flight handshake.
    */
   _connect() {
-    // Close any existing connection before opening a new one.
-    // This prevents duplicate connections when visibilitychange and a pending
-    // reconnect timeout race to call _connect().
-    if (this.ws) {
-      this.ws.onclose = null;
-      this.ws.close();
+    if (
+      this.ws &&
+      (this.ws.readyState === WebSocket.CONNECTING ||
+        this.ws.readyState === WebSocket.OPEN)
+    ) {
+      return;
     }
+
+    // Clear any timers left over from a prior attempt before starting a new one.
+    clearTimeout(this.connectionTimeout);
+    clearTimeout(this.connectWatchdog);
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const url = `${protocol}//${window.location.host}/ws?role=${this.role}`;
 
-    this.ws = new WebSocket(url);
+    const ws = new WebSocket(url);
+    this.ws = ws;
 
-    // Show disconnected indicator only if connection takes too long
+    // Show disconnected indicator if the handshake takes too long, and force a
+    // retry if it never completes (e.g. wifi was down at connect time, leaving
+    // the socket stuck in CONNECTING until the browser's slow handshake
+    // timeout). Identity checks below ensure a superseded socket's late events
+    // are ignored, so only the current socket drives state.
     this.connectionTimeout = setTimeout(() => {
       if (
         this.statusElement &&
@@ -117,10 +118,57 @@ class ChitaiWebSocket {
       }
     }, 1000); // 1 second grace period
 
-    this.ws.onopen = () => this._handleOpen();
-    this.ws.onmessage = (event) => this._handleMessage(event);
-    this.ws.onclose = () => this._handleClose();
-    this.ws.onerror = (error) => this._handleError(error);
+    this.connectWatchdog = setTimeout(() => {
+      if (this.ws === ws && ws.readyState === WebSocket.CONNECTING) {
+        console.log("Connection watchdog - handshake stalled, retrying");
+        this._teardownSocket();
+        this._scheduleReconnect();
+      }
+    }, 5000);
+
+    ws.onopen = () => {
+      if (this.ws === ws) this._handleOpen();
+    };
+    ws.onmessage = (event) => {
+      if (this.ws === ws) this._handleMessage(event);
+    };
+    ws.onclose = () => {
+      if (this.ws === ws) this._handleClose();
+    };
+    ws.onerror = (error) => {
+      if (this.ws === ws) this._handleError(error);
+    };
+  }
+
+  /**
+   * Detach handlers from the current socket and close it.
+   *
+   * Nulling handlers and dropping our reference means any further events from
+   * this socket are ignored (also enforced by the identity checks in
+   * _connect()), so it can never drive reconnection or status state again.
+   */
+  _teardownSocket() {
+    clearTimeout(this.connectionTimeout);
+    clearTimeout(this.connectWatchdog);
+
+    if (this.ws) {
+      this.ws.onopen = null;
+      this.ws.onmessage = null;
+      this.ws.onclose = null;
+      this.ws.onerror = null;
+      this.ws.close();
+      this.ws = null;
+    }
+  }
+
+  /**
+   * Cancel any pending reconnect attempt.
+   */
+  _cancelReconnect() {
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = null;
+    }
   }
 
   /**
@@ -129,6 +177,7 @@ class ChitaiWebSocket {
   _handleOpen() {
     console.log("Connected");
     clearTimeout(this.connectionTimeout);
+    clearTimeout(this.connectWatchdog);
 
     // Reset reconnection interval on successful connection
     this.currentReconnectInterval = this.reconnectInterval;
@@ -163,6 +212,9 @@ class ChitaiWebSocket {
    */
   _handleClose() {
     console.log("Disconnected");
+    clearTimeout(this.connectionTimeout);
+    clearTimeout(this.connectWatchdog);
+    this.ws = null;
 
     if (!this.isPageUnloading && this.statusElement) {
       this.statusElement.className = "status disconnected";
@@ -172,8 +224,9 @@ class ChitaiWebSocket {
       this.callbacks.onStatusChange(false);
     }
 
-    // Attempt to reconnect if enabled and not unloading
-    if (this.autoReconnect && !this.isPageUnloading) {
+    // Reconnect unless unloading or hidden. While hidden we stay disconnected
+    // on purpose; the visibilitychange handler reconnects on restore.
+    if (this.autoReconnect && !this.isPageUnloading && !document.hidden) {
       this._scheduleReconnect();
     }
   }
@@ -189,10 +242,7 @@ class ChitaiWebSocket {
    * Schedule a reconnection attempt with exponential backoff.
    */
   _scheduleReconnect() {
-    // Clear any existing reconnect timeout
-    if (this.reconnectTimeout) {
-      clearTimeout(this.reconnectTimeout);
-    }
+    this._cancelReconnect();
 
     console.log(
       `Reconnecting in ${this.currentReconnectInterval / 1000} seconds...`,
@@ -230,14 +280,7 @@ class ChitaiWebSocket {
    */
   close() {
     this.autoReconnect = false;
-
-    if (this.reconnectTimeout) {
-      clearTimeout(this.reconnectTimeout);
-      this.reconnectTimeout = null;
-    }
-
-    if (this.ws) {
-      this.ws.close();
-    }
+    this._cancelReconnect();
+    this._teardownSocket();
   }
 }

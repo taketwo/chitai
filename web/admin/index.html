@@ -467,23 +467,25 @@
           </div>
 
           <div class="modal-body">
-            <template x-if="availableIllustrationsForPicker.length === 0">
-              <p class="placeholder">No available illustrations to link.</p>
+            <template x-if="illustrations.length === 0">
+              <p class="placeholder">No illustrations to link.</p>
             </template>
-            <template x-if="availableIllustrationsForPicker.length > 0">
+            <template x-if="illustrations.length > 0">
               <div class="picker-grid">
                 <template
-                  x-for="illustration in availableIllustrationsForPicker"
+                  x-for="illustration in illustrations"
                   :key="illustration.id"
                 >
                   <div
                     class="picker-card"
-                    @click="linkIllustration(illustration.id)"
+                    :class="{ 'picker-card-linked': isIllustrationLinked(illustration.id) }"
+                    @click="!isIllustrationLinked(illustration.id) && linkIllustration(illustration.id)"
                   >
                     <img
                       :src="`/api/illustrations/${illustration.id}/thumbnail`"
                       :alt="`Illustration ${illustration.id}`"
                       class="picker-thumbnail"
+                      loading="lazy"
                     />
                   </div>
                 </template>

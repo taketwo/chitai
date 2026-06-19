@@ -485,9 +485,20 @@ select.input-field {
   transition: all 0.2s;
 }
 
-.picker-card:hover {
+.picker-card:not(.picker-card-linked):hover {
   border-color: var(--admin-link);
   background-color: var(--admin-content-bg-alt);
+}
+
+/* Already-linked illustrations are shown but cannot be re-linked. */
+.picker-card-linked {
+  border-color: var(--admin-link);
+  background-color: var(--admin-link);
+  cursor: not-allowed;
+}
+
+.picker-card-linked .picker-thumbnail {
+  opacity: 0.45;
 }
 
 .picker-thumbnail {

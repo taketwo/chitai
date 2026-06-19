@@ -74,6 +74,9 @@ def build_state_payload(session_state: SessionState) -> StatePayload:
 async def broadcast_state(session_state: SessionState, clients: set[WebSocket]) -> None:
     """Send current session state to one or more clients.
 
+    Takes a snapshot of ``clients`` at call time, so a concurrent (dis)connection
+    mutating the set mid-broadcast cannot interrupt it.
+
     Parameters
     ----------
     session_state : SessionState
@@ -86,7 +89,7 @@ async def broadcast_state(session_state: SessionState, clients: set[WebSocket]) 
     message = StateMessage(type="state", payload=payload)
     message_dict = message.model_dump(mode="json")
 
-    for client in clients:
+    for client in list(clients):
         try:
             await client.send_json(message_dict)
         except (WebSocketDisconnect, RuntimeError) as e:

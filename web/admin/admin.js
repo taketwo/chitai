@@ -25,7 +25,7 @@ function adminApp() {
 
     // Illustration picker state
     pickerVisible: false,
-    availableIllustrationsForPicker: [],
+    pickerLinkedIds: [],
 
     // Illustration modal state
     illustrationModalVisible: false,
@@ -82,9 +82,25 @@ function adminApp() {
 
     async fetchIllustrations() {
       try {
-        const response = await fetch("/api/illustrations?limit=100");
-        const data = await response.json();
-        this.illustrations = data.illustrations;
+        const pageSize = 100;
+        const all = [];
+        let offset = 0;
+        let total = Infinity;
+
+        // Page through the list endpoint until we have every illustration.
+        // Metadata is small; thumbnails are loaded lazily by the browser only
+        // when their <img> scrolls into view.
+        while (offset < total) {
+          const response = await fetch(
+            `/api/illustrations?offset=${offset}&limit=${pageSize}`,
+          );
+          const data = await response.json();
+          all.push(...data.illustrations);
+          total = data.total;
+          offset += pageSize;
+        }
+
+        this.illustrations = all;
       } catch (error) {
         console.error("Failed to fetch illustrations:", error);
       }
@@ -450,18 +466,17 @@ function adminApp() {
     // Illustration picker
 
     openIllustrationPicker() {
-      const linkedIds = new Set(
-        this.modalLinkedIllustrations.map((ill) => ill.id),
-      );
-      this.availableIllustrationsForPicker = this.illustrations.filter(
-        (ill) => !linkedIds.has(ill.id),
-      );
+      this.pickerLinkedIds = this.modalLinkedIllustrations.map((ill) => ill.id);
       this.pickerVisible = true;
     },
 
     closeIllustrationPicker() {
       this.pickerVisible = false;
-      this.availableIllustrationsForPicker = [];
+      this.pickerLinkedIds = [];
+    },
+
+    isIllustrationLinked(illustrationId) {
+      return this.pickerLinkedIds.includes(illustrationId);
     },
 
     async linkIllustration(illustrationId) {

@@ -383,69 +383,76 @@
             </button>
           </div>
 
-          <div class="modal-body modal-two-panel">
-            <!-- Left Panel: Illustration Preview -->
-            <div class="illustration-preview-section">
-              <a
-                :href="`/api/illustrations/${modalIllustration?.id}/image`"
-                target="_blank"
-                title="Open full size in new tab"
-              >
-                <img
-                  :src="`/api/illustrations/${modalIllustration?.id}/image`"
-                  :alt="`Illustration ${modalIllustration?.id}`"
-                  class="illustration-preview"
-                />
-              </a>
-            </div>
+          <!--
+            Render the body only once an illustration is selected. The modal
+            stays in the DOM (x-show toggles visibility), so without this guard
+            the <img> binds to an undefined id and fires a 404 request on load.
+          -->
+          <template x-if="modalIllustration">
+            <div class="modal-body modal-two-panel">
+              <!-- Left Panel: Illustration Preview -->
+              <div class="illustration-preview-section">
+                <a
+                  :href="`/api/illustrations/${modalIllustration.id}/image`"
+                  target="_blank"
+                  title="Open full size in new tab"
+                >
+                  <img
+                    :src="`/api/illustrations/${modalIllustration.id}/image`"
+                    :alt="`Illustration ${modalIllustration.id}`"
+                    class="illustration-preview"
+                  />
+                </a>
+              </div>
 
-            <!-- Right Panel: Illustration Metadata -->
-            <div class="item-info-section">
-              <div class="info-row">
-                <span class="info-label">Dimensions:</span>
-                <span
-                  class="info-value"
-                  x-text="`${modalIllustration?.width} × ${modalIllustration?.height}`"
-                ></span>
-              </div>
-              <div class="info-row">
-                <span class="info-label">File Size:</span>
-                <span
-                  class="info-value"
-                  x-text="formatFileSize(modalIllustration?.file_size_bytes)"
-                ></span>
-              </div>
-              <div class="info-row">
-                <span class="info-label">Source URL:</span>
-                <span class="info-value">
-                  <template x-if="modalIllustration?.source_url">
-                    <a
-                      :href="modalIllustration.source_url"
-                      target="_blank"
-                      class="external-link-icon"
-                      :title="modalIllustration.source_url"
-                    >
-                      <svg class="icon">
-                        <use
-                          href="/web/icons.svg#arrow-top-right-on-square"
-                        ></use>
-                      </svg>
-                    </a>
-                  </template>
-                  <template x-if="!modalIllustration?.source_url">
-                    <span class="placeholder">—</span>
-                  </template>
-                </span>
-              </div>
-              <div class="info-row">
-                <span class="info-label">Created:</span>
-                <span
-                  class="info-value"
-                  x-text="formatDate(modalIllustration?.created_at)"
-                ></span>
+              <!-- Right Panel: Illustration Metadata -->
+              <div class="item-info-section">
+                <div class="info-row">
+                  <span class="info-label">Dimensions:</span>
+                  <span
+                    class="info-value"
+                    x-text="`${modalIllustration.width} × ${modalIllustration.height}`"
+                  ></span>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">File Size:</span>
+                  <span
+                    class="info-value"
+                    x-text="formatFileSize(modalIllustration.file_size_bytes)"
+                  ></span>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">Source URL:</span>
+                  <span class="info-value">
+                    <template x-if="modalIllustration.source_url">
+                      <a
+                        :href="modalIllustration.source_url"
+                        target="_blank"
+                        class="external-link-icon"
+                        :title="modalIllustration.source_url"
+                      >
+                        <svg class="icon">
+                          <use
+                            href="/web/icons.svg#arrow-top-right-on-square"
+                          ></use>
+                        </svg>
+                      </a>
+                    </template>
+                    <template x-if="!modalIllustration.source_url">
+                      <span class="placeholder">—</span>
+                    </template>
+                  </span>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">Created:</span>
+                  <span
+                    class="info-value"
+                    x-text="formatDate(modalIllustration.created_at)"
+                  ></span>
+                </div>
               </div>
             </div>
-          </div>
+          </template>
         </div>
       </div>
 

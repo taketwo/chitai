@@ -1,6 +1,7 @@
 """Integration tests for WebSocket functionality."""
 
 import asyncio
+import random
 
 import pytest
 from sqlalchemy import select
@@ -784,38 +785,47 @@ async def test_illustration_id_populated_when_item_has_illustration(db_session):
 @pytest.mark.asyncio
 async def test_illustration_id_selected_from_multiple(db_session):
     """Test that one illustration is randomly selected when item has multiple."""
-    # Create item with two illustrations
-    item = db_session.scalars(select(Item).where(Item.text == "кошка")).first()
-    if not item:
-        item = Item(language="ru", text="кошка")
-        db_session.add(item)
+    # Seed the RNG so selection is deterministic: with two illustrations and
+    # uniform random.choice, an unseeded run lands on the same one all 10 times
+    # roughly 1 in 512 runs, which made this test flaky in CI. Restore the
+    # global RNG state afterwards so we do not perturb other tests.
+    rng_state = random.getstate()
+    random.seed(0)
+    try:
+        # Create item with two illustrations
+        item = db_session.scalars(select(Item).where(Item.text == "кошка")).first()
+        if not item:
+            item = Item(language="ru", text="кошка")
+            db_session.add(item)
+            db_session.commit()
+
+        illustration1 = Illustration(width=800, height=600, file_size_bytes=12345)
+        illustration2 = Illustration(width=1024, height=768, file_size_bytes=54321)
+        db_session.add_all([illustration1, illustration2])
         db_session.commit()
 
-    illustration1 = Illustration(width=800, height=600, file_size_bytes=12345)
-    illustration2 = Illustration(width=1024, height=768, file_size_bytes=54321)
-    db_session.add_all([illustration1, illustration2])
-    db_session.commit()
+        link1 = ItemIllustration(item_id=item.id, illustration_id=illustration1.id)
+        link2 = ItemIllustration(item_id=item.id, illustration_id=illustration2.id)
+        db_session.add_all([link1, link2])
+        db_session.commit()
 
-    link1 = ItemIllustration(item_id=item.id, illustration_id=illustration1.id)
-    link2 = ItemIllustration(item_id=item.id, illustration_id=illustration2.id)
-    db_session.add_all([link1, link2])
-    db_session.commit()
+        # Add item multiple times and verify we get different illustrations
+        selected_ids = set()
+        async with started_session() as (controller_ws, _, _):
+            for _ in range(10):
+                await send_add_item(controller_ws, "кошка")
+                state = await controller_ws.receive_json()
+                selected_ids.add(state["payload"]["illustration_id"])
 
-    # Add item multiple times and verify we get different illustrations
-    selected_ids = set()
-    async with started_session() as (controller_ws, _, _):
-        for _ in range(10):
-            await send_add_item(controller_ws, "кошка")
-            state = await controller_ws.receive_json()
-            selected_ids.add(state["payload"]["illustration_id"])
+                # Move to next if queued
+                if state["payload"]["queue"]:
+                    await controller_ws.send_json({"type": "next_item"})
+                    await controller_ws.receive_json()
 
-            # Move to next if queued
-            if state["payload"]["queue"]:
-                await controller_ws.send_json({"type": "next_item"})
-                await controller_ws.receive_json()
-
-    # Should have selected both illustrations at least once
-    assert selected_ids == {illustration1.id, illustration2.id}
+        # Should have selected both illustrations at least once
+        assert selected_ids == {illustration1.id, illustration2.id}
+    finally:
+        random.setstate(rng_state)
 
 
 @pytest.mark.asyncio

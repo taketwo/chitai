@@ -130,8 +130,8 @@ class SessionItemEntry(BaseModel):
         Reference to Item
     text : str
         The item text
-    displayed_at : datetime
-        When item was shown
+    displayed_at : datetime | None
+        When item was shown, or None if it was queued but never displayed
     completed_at : datetime | None
         When item was finished reading
 
@@ -140,7 +140,7 @@ class SessionItemEntry(BaseModel):
     id: str
     item_id: str
     text: str
-    displayed_at: datetime
+    displayed_at: datetime | None
     completed_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)

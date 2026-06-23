@@ -101,6 +101,23 @@ class TestSessionsEndpoints:
             assert data["items"][2]["text"] == "третий"
 
     @pytest.mark.asyncio
+    async def test_get_session_detail_with_undisplayed_item(self, db_session: Session):
+        """Test GET /api/sessions/{id} serializes items queued but never displayed."""
+        session = create_session(db_session)
+        item = create_item(db_session, "очередь")
+
+        # A session item queued but never displayed has displayed_at=None.
+        create_session_item(db_session, session.id, item.id, displayed_at=None)
+
+        async with http_client() as client:
+            response = await client.get(f"/api/sessions/{session.id}")
+
+            assert response.status_code == 200
+            data = response.json()
+            assert len(data["items"]) == 1
+            assert data["items"][0]["displayed_at"] is None
+
+    @pytest.mark.asyncio
     async def test_get_session_not_found(self):
         """Test GET /api/sessions/{id} returns 404 for non-existent session."""
         async with http_client() as client:

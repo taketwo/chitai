@@ -11,6 +11,10 @@ function adminApp() {
     sessions: [],
     illustrations: [],
 
+    // Tracks which tabs have been loaded, so we fetch each tab's data only
+    // the first time it is opened and serve cached data thereafter.
+    loadedTabs: {},
+
     // Import controls
     urlInput: "",
 
@@ -37,13 +41,8 @@ function adminApp() {
     modalSessionItems: [],
 
     async init() {
-      this.loadTabFromHash();
       window.addEventListener("hashchange", () => this.loadTabFromHash());
-      await Promise.all([
-        this.fetchItems(),
-        this.fetchSessions(),
-        this.fetchIllustrations(),
-      ]);
+      this.loadTabFromHash();
     },
 
     // Tab management
@@ -52,10 +51,24 @@ function adminApp() {
       const hash = window.location.hash.slice(1);
       const validTabs = ["items", "sessions", "illustrations"];
       this.currentTab = validTabs.includes(hash) ? hash : "items";
+      this.loadTab(this.currentTab);
     },
 
     setTab(tab) {
       window.location.hash = tab;
+    },
+
+    // Fetch a tab's data the first time it is opened; cached thereafter.
+    async loadTab(tab) {
+      if (this.loadedTabs[tab]) return;
+      this.loadedTabs[tab] = true;
+
+      const fetchers = {
+        items: () => this.fetchItems(),
+        illustrations: () => this.fetchIllustrations(),
+        sessions: () => this.fetchSessions(),
+      };
+      await fetchers[tab]?.();
     },
 
     // Data fetching
@@ -465,7 +478,10 @@ function adminApp() {
 
     // Illustration picker
 
-    openIllustrationPicker() {
+    async openIllustrationPicker() {
+      // The picker lists every illustration, but the Illustrations tab may not
+      // have been opened yet, so ensure the library is loaded before showing.
+      await this.loadTab("illustrations");
       this.pickerLinkedIds = this.modalLinkedIllustrations.map((ill) => ill.id);
       this.pickerVisible = true;
     },

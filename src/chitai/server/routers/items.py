@@ -5,7 +5,7 @@ import time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Response
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session  # noqa: TC002
 
@@ -244,17 +244,6 @@ async def search_items(  # noqa: PLR0913
         # both sides (registered SQL function) to also fold Cyrillic and non-ASCII text.
         query = query.where(func.casefold(Item.text).like(f"%{q.casefold()}%"))
 
-    if exclude_session_items is not None:
-        exclude_sq = (
-            select(SessionItem.id)
-            .where(
-                SessionItem.item_id == Item.id,
-                SessionItem.session_id == exclude_session_items,
-            )
-            .correlate(Item)
-        )
-        query = query.where(~exclude_sq.exists())
-
     if new is True:
         query = query.having(usage_count == 0)
 
@@ -263,6 +252,25 @@ async def search_items(  # noqa: PLR0913
 
     if starred is True:
         query = query.where(Item.starred.is_(True))
+
+    # At this point `query` carries every content/quality filter but not the
+    # session exclusion. Branch off it to both fetch results and detect whether
+    # excluding the session's items hides any matches.
+    has_in_session_exclusions = False
+    if exclude_session_items is not None:
+        in_session_sq = (
+            select(SessionItem.id)
+            .where(
+                SessionItem.item_id == Item.id,
+                SessionItem.session_id == exclude_session_items,
+            )
+            .correlate(Item)
+        )
+        # Does any match (post content filters) belong to the excluded session?
+        has_in_session_exclusions = db.execute(
+            select(exists(query.where(in_session_sq.exists())))
+        ).scalar_one()
+        query = query.where(~in_session_sq.exists())
 
     query = query.order_by(Item.text).limit(limit + 1)
 
@@ -287,7 +295,7 @@ async def search_items(  # noqa: PLR0913
     elapsed_ms = (time.perf_counter() - start_time) * 1000
     logger.info(
         "[SEARCH] q=%r filters={new=%s, illustrated=%s, exclude_session_items=%s} "
-        "time=%.1fms results=%d has_more=%s",
+        "time=%.1fms results=%d has_more=%s has_in_session_exclusions=%s",
         q,
         new,
         illustrated,
@@ -295,9 +303,14 @@ async def search_items(  # noqa: PLR0913
         elapsed_ms,
         len(result_items),
         has_more,
+        has_in_session_exclusions,
     )
 
-    return ItemSearchResponse(items=result_items, has_more=has_more)
+    return ItemSearchResponse(
+        items=result_items,
+        has_more=has_more,
+        has_in_session_exclusions=has_in_session_exclusions,
+    )
 
 
 @router.get("/{item_id}", response_model=ItemListEntry)

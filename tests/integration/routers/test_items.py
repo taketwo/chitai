@@ -660,7 +660,7 @@ class TestItemsSearchEndpoint:
         async with http_client() as client:
             response = await client.get(
                 "/api/items/search",
-                params={"language": "ru", "exclude_session": session.id},
+                params={"language": "ru", "exclude_session_items": session.id},
             )
 
             assert response.status_code == 200
@@ -696,7 +696,7 @@ class TestItemsSearchEndpoint:
         async with http_client() as client:
             response = await client.get(
                 "/api/items/search",
-                params={"language": "ru", "exclude_session": session.id},
+                params={"language": "ru", "exclude_session_items": session.id},
             )
 
             assert response.status_code == 200

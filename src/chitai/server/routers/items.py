@@ -189,7 +189,7 @@ async def search_items(  # noqa: PLR0913
     new: bool | None = None,  # noqa: FBT001
     illustrated: bool | None = None,  # noqa: FBT001
     starred: bool | None = None,  # noqa: FBT001
-    exclude_session: str | None = None,
+    exclude_session_items: str | None = None,
     limit: Annotated[int, Query(le=1000)] = 100,
     *,
     db: Annotated[Session, Depends(get_session)],
@@ -211,7 +211,7 @@ async def search_items(  # noqa: PLR0913
         If True, filter to items with at least one illustration
     starred : bool | None
         If True, filter to starred items only
-    exclude_session : str | None
+    exclude_session_items : str | None
         If provided, exclude items that appear in this session
     limit : int
         Maximum number of results to return (default 100)
@@ -244,12 +244,12 @@ async def search_items(  # noqa: PLR0913
         # both sides (registered SQL function) to also fold Cyrillic and non-ASCII text.
         query = query.where(func.casefold(Item.text).like(f"%{q.casefold()}%"))
 
-    if exclude_session is not None:
+    if exclude_session_items is not None:
         exclude_sq = (
             select(SessionItem.id)
             .where(
                 SessionItem.item_id == Item.id,
-                SessionItem.session_id == exclude_session,
+                SessionItem.session_id == exclude_session_items,
             )
             .correlate(Item)
         )
@@ -286,12 +286,12 @@ async def search_items(  # noqa: PLR0913
 
     elapsed_ms = (time.perf_counter() - start_time) * 1000
     logger.info(
-        "[SEARCH] q=%r filters={new=%s, illustrated=%s, exclude_session=%s} "
+        "[SEARCH] q=%r filters={new=%s, illustrated=%s, exclude_session_items=%s} "
         "time=%.1fms results=%d has_more=%s",
         q,
         new,
         illustrated,
-        exclude_session,
+        exclude_session_items,
         elapsed_ms,
         len(result_items),
         has_more,

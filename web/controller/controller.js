@@ -321,7 +321,7 @@ function controllerApp() {
         if (this.libraryFilterStarred) params.append("starred", "true");
 
         if (this.sessionId) {
-          params.append("exclude_session", this.sessionId);
+          params.append("exclude_session_items", this.sessionId);
         }
 
         const response = await fetch(`/api/items/search?${params}`);

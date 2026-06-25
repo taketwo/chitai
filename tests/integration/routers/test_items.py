@@ -705,6 +705,99 @@ class TestItemsSearchEndpoint:
             assert data["items"][0]["text"] == "не использован"
 
     @pytest.mark.asyncio
+    async def test_search_has_in_session_exclusions_true(self, db_session: Session):
+        """Test flag is True when matches are excluded for being in the session."""
+        item1 = create_item(db_session, "первый")
+        create_item(db_session, "второй")
+
+        session = create_session(db_session)
+        create_session_item(db_session, session.id, item1.id, datetime.now(UTC))
+
+        async with http_client() as client:
+            response = await client.get(
+                "/api/items/search",
+                params={"language": "ru", "exclude_session_items": session.id},
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+            # The in-session item is gone from results, but the flag advertises it.
+            assert {i["text"] for i in data["items"]} == {"второй"}
+            assert data["has_in_session_exclusions"] is True
+
+    @pytest.mark.asyncio
+    async def test_search_has_in_session_exclusions_false_when_none(
+        self, db_session: Session
+    ):
+        """Test flag is False when the session shares no items with the matches."""
+        create_item(db_session, "первый")
+        create_item(db_session, "второй")
+
+        # Empty session: nothing to exclude.
+        session = create_session(db_session)
+
+        async with http_client() as client:
+            response = await client.get(
+                "/api/items/search",
+                params={"language": "ru", "exclude_session_items": session.id},
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+            assert len(data["items"]) == 2
+            assert data["has_in_session_exclusions"] is False
+
+    @pytest.mark.asyncio
+    async def test_search_has_in_session_exclusions_false_without_param(
+        self, db_session: Session
+    ):
+        """Test flag is False when no session is passed, even if items are in use."""
+        item1 = create_item(db_session, "первый")
+        create_item(db_session, "второй")
+
+        session = create_session(db_session)
+        create_session_item(db_session, session.id, item1.id, datetime.now(UTC))
+
+        async with http_client() as client:
+            response = await client.get(
+                "/api/items/search",
+                params={"language": "ru"},
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+            assert len(data["items"]) == 2
+            assert data["has_in_session_exclusions"] is False
+
+    @pytest.mark.asyncio
+    async def test_search_has_in_session_exclusions_respects_query(
+        self, db_session: Session
+    ):
+        """Test flag only counts in-session items that match the other filters."""
+        in_session = create_item(db_session, "яблоко")
+        create_item(db_session, "груша")
+
+        session = create_session(db_session)
+        create_session_item(db_session, session.id, in_session.id, datetime.now(UTC))
+
+        async with http_client() as client:
+            # The query excludes the in-session item, so nothing is hidden by the
+            # session exclusion.
+            response = await client.get(
+                "/api/items/search",
+                params={
+                    "language": "ru",
+                    "q": "груша",
+                    "exclude_session_items": session.id,
+                },
+            )
+
+            assert response.status_code == 200
+            data = response.json()
+            assert {i["text"] for i in data["items"]} == {"груша"}
+            assert data["has_in_session_exclusions"] is False
+
+    @pytest.mark.asyncio
     async def test_search_combined_filters(self, db_session: Session):
         """Test combining multiple filters with AND logic."""
         # Create various items

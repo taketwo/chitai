@@ -311,11 +311,15 @@ class ItemSearchResponse(BaseModel):
         List of matching items
     has_more : bool
         True if results were truncated (more matches exist)
+    has_in_session_exclusions : bool
+        True if matches were excluded because they belong to the session passed
+        as exclude_session_items
 
     """
 
     items: list[ItemSearchEntry]
     has_more: bool
+    has_in_session_exclusions: bool = False
 
 
 class LogMessage(BaseModel):

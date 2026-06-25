@@ -24,6 +24,8 @@ function controllerApp() {
     libraryFilterNew: false,
     libraryFilterIllustrated: false,
     libraryFilterStarred: false,
+    libraryShowInSession: false,
+    libraryHasInSessionExclusions: false,
     ws: null,
 
     init() {
@@ -320,7 +322,7 @@ function controllerApp() {
         if (this.libraryFilterIllustrated) params.append("illustrated", "true");
         if (this.libraryFilterStarred) params.append("starred", "true");
 
-        if (this.sessionId) {
+        if (this.sessionId && !this.libraryShowInSession) {
           params.append("exclude_session_items", this.sessionId);
         }
 
@@ -332,10 +334,12 @@ function controllerApp() {
         const data = await response.json();
         this.libraryResults = data.items;
         this.libraryHasMore = data.has_more;
+        this.libraryHasInSessionExclusions = data.has_in_session_exclusions;
       } catch (error) {
         console.error("Library search error:", error);
         this.libraryResults = [];
         this.libraryHasMore = false;
+        this.libraryHasInSessionExclusions = false;
       }
     },
 
@@ -344,11 +348,18 @@ function controllerApp() {
       this.searchLibrary();
     },
 
+    toggleShowInSession() {
+      this.libraryShowInSession = !this.libraryShowInSession;
+      this.searchLibrary();
+    },
+
     clearLibraryFilters() {
       this.librarySearch = "";
       this.libraryFilterNew = false;
       this.libraryFilterIllustrated = false;
       this.libraryFilterStarred = false;
+      this.libraryShowInSession = false;
+      this.libraryHasInSessionExclusions = false;
       this.libraryResults = [];
       this.libraryHasMore = false;
     },

@@ -47,6 +47,14 @@ function controllerApp() {
         });
       });
 
+      // The library shows the full item list by default, narrowed by search and
+      // filters. Results are scoped to the current session (its language, and the
+      // exclude_session_items filter keyed on its id), which arrives after init()
+      // via the state message — so (re)load whenever the session changes. Keying
+      // on sessionId rather than language matters: consecutive sessions share a
+      // language, so a language watch would miss them and leave stale results.
+      this.$watch("sessionId", () => this.searchLibrary());
+
       // Sync view with URL hash
       const applyHash = () => {
         const hash = window.location.hash.slice(1);
@@ -302,10 +310,11 @@ function controllerApp() {
     async searchLibrary() {
       const query = this.librarySearch.trim();
 
+      // No language means no active session; the library has nothing to show.
       if (!this.sessionLanguage) {
-        console.warn("Cannot search library: no session language");
         this.libraryResults = [];
         this.libraryHasMore = false;
+        this.libraryHasInSessionExclusions = false;
         return;
       }
 
@@ -359,9 +368,9 @@ function controllerApp() {
       this.libraryFilterIllustrated = false;
       this.libraryFilterStarred = false;
       this.libraryShowInSession = false;
-      this.libraryHasInSessionExclusions = false;
-      this.libraryResults = [];
-      this.libraryHasMore = false;
+      // Clearing returns to the default unfiltered view, which now shows the
+      // full library rather than an empty placeholder.
+      this.searchLibrary();
     },
 
     addFromLibrary(item, event) {

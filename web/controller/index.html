@@ -195,6 +195,17 @@
                 No items found
               </div>
 
+              <button
+                class="library-in-session-toggle"
+                x-show="libraryShowInSession || libraryHasInSessionExclusions"
+                @click="toggleShowInSession()"
+                x-text="
+                  libraryShowInSession
+                    ? 'Hide items already in this session'
+                    : 'Show items already in this session'
+                "
+              ></button>
+
               <div class="library-limit-notice" x-show="libraryHasMore">
                 More results available, refine search
               </div>

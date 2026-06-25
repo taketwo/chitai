@@ -337,6 +337,25 @@ body.controller {
   font-size: 16px;
 }
 
+.controller .library-in-session-toggle {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-primary);
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .controller .library-in-session-toggle:hover {
+    background: var(--color-gray-light);
+  }
+}
+
 .controller .bottom-nav {
   position: fixed;
   bottom: 0;
